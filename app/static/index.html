@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screw detector</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 0 auto; padding: 16px; max-width: 1200px; }
+  h1 { font-size: 1.3rem; margin: 0 0 12px; }
+  #summary { margin: 12px 0; min-height: 1.4em; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .card { border: 1px solid GrayText; border-radius: 6px; padding: 8px; }
+  .card canvas { width: 100%; height: auto; display: block; cursor: zoom-in; }
+  .card p { margin: 6px 0 0; font-size: 0.9rem; }
+  #modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.88); display: none; overflow: auto; z-index: 10; padding: 16px; }
+  #modal.open { display: block; }
+  #modal p { color: #fff; text-align: center; margin: 0 0 8px; }
+  #big { display: block; margin: 0 auto; max-width: 100%; height: auto; cursor: zoom-in; background: #000; }
+  #modal.full #big { max-width: none; cursor: zoom-out; }
+</style>
+</head>
+<body>
+  <h1>Screw detector</h1>
+  <input id="files" type="file" accept="image/jpeg,image/png" multiple>
+  <div id="summary"></div>
+  <div id="grid"></div>
+
+  <div id="modal">
+    <p id="modalcap"></p>
+    <canvas id="big"></canvas>
+  </div>
+
+<script>
+const filesInput = document.getElementById("files");
+const grid = document.getElementById("grid");
+const summary = document.getElementById("summary");
+const modal = document.getElementById("modal");
+const big = document.getElementById("big");
+const modalCap = document.getElementById("modalcap");
+const results = [];
+
+// Draw the image and its boxes. maxW limits the canvas width (Infinity = full size).
+function draw(canvas, img, dets, maxW) {
+  const scale = Math.min(1, maxW / img.naturalWidth);
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const lw = Math.max(1.5, canvas.width / 1000);
+  const fs = Math.max(12, canvas.width / 110);
+  ctx.font = "bold " + fs + "px sans-serif";
+  ctx.textBaseline = "top";
+  for (const d of dets) {
+    const x = d.x1 * scale, y = d.y1 * scale;
+    const w = (d.x2 - d.x1) * scale, h = (d.y2 - d.y1) * scale;
+    // black outline under a yellow box, so it shows on light and dark backgrounds
+    ctx.lineWidth = lw * 2.5; ctx.strokeStyle = "#000"; ctx.strokeRect(x, y, w, h);
+    ctx.lineWidth = lw;       ctx.strokeStyle = "#ffe000"; ctx.strokeRect(x, y, w, h);
+    const label = "screw " + d.conf.toFixed(2);
+    const tw = ctx.measureText(label).width + 6;
+    const ly = (y - fs - 4 >= 0) ? y - fs - 4 : y + h + 2;
+    ctx.fillStyle = "#ffe000"; ctx.fillRect(x, ly, tw, fs + 4);
+    ctx.fillStyle = "#000";    ctx.fillText(label, x + 3, ly + 2);
+  }
+}
+
+async function loadImage(file) {
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  await img.decode();
+  return img;
+}
+
+async function runOne(file) {
+  const card = document.createElement("div");
+  card.className = "card";
+  const canvas = document.createElement("canvas");
+  const cap = document.createElement("p");
+  card.append(canvas, cap);
+  grid.append(card);
+  try {
+    const body = new FormData();
+    body.append("file", file);
+    const res = await fetch("/api/detect", { method: "POST", body });
+    if (!res.ok) {
+      let msg = res.statusText;
+      try { msg = (await res.json()).detail || msg; } catch (e) {}
+      throw new Error(msg);
+    }
+    const r = await res.json();
+    const img = await loadImage(file);
+    draw(canvas, img, r.detections, 800);
+    URL.revokeObjectURL(img.src);
+    const b = r.breakdown;
+    cap.textContent = file.name + ": " + r.count + " screws, " + r.time_ms + " ms (decode " +
+      b.decode_ms + ", preprocess " + b.preprocess_ms + ", model " + b.model_ms +
+      ", postprocess " + b.postprocess_ms + ")";
+    results.push(r);
+    canvas.addEventListener("click", () => openModal(file, r));
+  } catch (e) {
+    cap.textContent = file.name + ": error - " + e.message;
+  }
+}
+
+async function openModal(file, r) {
+  const img = await loadImage(file);
+  draw(big, img, r.detections, Infinity);
+  URL.revokeObjectURL(img.src);
+  modalCap.textContent = file.name + ": " + r.count + " screws, " + r.time_ms +
+    " ms. Click the image to switch between fit and 100%. Press Esc or click outside to close.";
+  modal.classList.remove("full");
+  modal.classList.add("open");
+}
+
+function showSummary(total) {
+  const n = results.length;
+  const screws = results.reduce((s, r) => s + r.count, 0);
+  let text = n + " of " + total + " images processed, " + screws + " screws detected. ";
+  if (n > 1) {
+    const rest = results.slice(1);
+    const avg = rest.reduce((s, r) => s + r.time_ms, 0) / rest.length;
+    text += "Average inference time, first image excluded as warm-up: " + avg.toFixed(1) + " ms.";
+  } else if (n === 1) {
+    text += "Upload two or more images to get an average time.";
+  }
+  summary.textContent = text;
+}
+
+filesInput.addEventListener("change", async () => {
+  grid.innerHTML = "";
+  results.length = 0;
+  const list = Array.from(filesInput.files);
+  for (let i = 0; i < list.length; i++) {
+    summary.textContent = "Processing image " + (i + 1) + " of " + list.length + "...";
+    await runOne(list[i]);
+  }
+  showSummary(list.length);
+});
+
+big.addEventListener("click", (e) => { e.stopPropagation(); modal.classList.toggle("full"); });
+modal.addEventListener("click", () => modal.classList.remove("open"));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") modal.classList.remove("open"); });
+</script>
+</body>
+</html>

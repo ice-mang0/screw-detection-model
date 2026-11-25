@@ -1,0 +1,11 @@
+.venv/
+.git/
+runs/
+data/
+docs/
+practice/
+scripts/
+training/
+**/__pycache__
+**/*.pt
+*.md

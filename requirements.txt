@@ -1,0 +1,8 @@
+# Packages the container needs to RUN the app (no PyTorch, no Ultralytics).
+# After everything works locally, pin exact versions (pip freeze) for reproducibility.
+onnxruntime
+numpy
+opencv-python-headless
+fastapi
+uvicorn
+python-multipart

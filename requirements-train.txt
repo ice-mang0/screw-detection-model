@@ -1,0 +1,2 @@
+# Training only. Install CUDA PyTorch first (pytorch.org selector), then:
+ultralytics
