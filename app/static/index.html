@@ -54,13 +54,15 @@ function draw(canvas, img, dets, maxW) {
   for (const d of dets) {
     const x = d.x1 * scale, y = d.y1 * scale;
     const w = (d.x2 - d.x1) * scale, h = (d.y2 - d.y1) * scale;
-    // black outline under a yellow box, so it shows on light and dark backgrounds
+    // black outline under a coloured box, so it shows on light and dark backgrounds
+    const name = d.cls || "screw";
+    const col = name.toLowerCase().startsWith("pile") ? "#00d5ff" : "#ffe000";
     ctx.lineWidth = lw * 2.5; ctx.strokeStyle = "#000"; ctx.strokeRect(x, y, w, h);
-    ctx.lineWidth = lw;       ctx.strokeStyle = "#ffe000"; ctx.strokeRect(x, y, w, h);
-    const label = "screw " + d.conf.toFixed(2);
+    ctx.lineWidth = lw;       ctx.strokeStyle = col; ctx.strokeRect(x, y, w, h);
+    const label = name + " " + d.conf.toFixed(2);
     const tw = ctx.measureText(label).width + 6;
     const ly = (y - fs - 4 >= 0) ? y - fs - 4 : y + h + 2;
-    ctx.fillStyle = "#ffe000"; ctx.fillRect(x, ly, tw, fs + 4);
+    ctx.fillStyle = col; ctx.fillRect(x, ly, tw, fs + 4);
     ctx.fillStyle = "#000";    ctx.fillText(label, x + 3, ly + 2);
   }
 }
