@@ -13,7 +13,7 @@ docker run --rm -p 8000:8000 \
 
 Open http://localhost:8000 and upload one or more JPEG or PNG images (up to 12 MP). For each image the page shows the boxes with their confidence, the screw count and the inference time in ms. With several images it also shows the average time, excluding the first image. Click an image to enlarge it.
 
-Testing note: on my Windows Docker Desktop setup the page was not reachable from the browser when `--network=none` was combined with `-p 8000:8000`. Without `--network=none` (same CPU and memory limits) it loads at http://localhost:8000. I verified the offline start separately: the container starts with `--network=none` and `docker exec <container> python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/api/health').read())"` returns `{"status":"ok"}`. Delete this note if it does not apply to your setup.
+Testing note: on my Windows Docker Desktop setup the page was not reachable from the browser when `--network=none` was combined with `-p 8000:8000`. Without `--network=none` (same CPU and memory limits) it loads at http://localhost:8000. I verified the offline start separately: the container starts with `--network=none` and `docker exec <container> python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/api/health').read())"` returns `{"status":"ok"}`.
 
 ### Settings (environment variables)
 
